@@ -1,0 +1,51 @@
+{
+  "tools": [
+    {
+      "name": "search_repo",
+      "description": "Search the indexed repository for relevant code using semantic embeddings. Prefer this before reading arbitrary files. Use for patterns like delegatecall, external calls, transfer, authorization.",
+      "parameters": {
+        "query": {
+          "type": "string",
+          "description": "Semantic search query",
+          "required": true
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum number of results",
+          "default": 8
+        },
+        "code_only": {
+          "type": "boolean",
+          "description": "Exclude call_edge points, return only code chunks",
+          "default": true
+        },
+        "has_external_call": {
+          "type": "boolean",
+          "description": "Filter to chunks with external calls"
+        },
+        "uses_delegatecall": {
+          "type": "boolean",
+          "description": "Filter to chunks using delegatecall"
+        }
+      },
+      "returns": "List of { file, symbol, lines, content, type, score, has_external_call, ... }"
+    },
+    {
+      "name": "trace_call_path",
+      "description": "Return call graph paths starting from a function name (e.g. withdraw). Uses the indexed call graph. Helps trace execution flow and external calls.",
+      "parameters": {
+        "function_name": {
+          "type": "string",
+          "description": "Function to trace",
+          "required": true
+        },
+        "max_depth": {
+          "type": "integer",
+          "description": "Maximum traversal depth",
+          "default": 5
+        }
+      },
+      "returns": "List of call chains (e.g. withdraw -> token.transfer)"
+    }
+  ]
+}

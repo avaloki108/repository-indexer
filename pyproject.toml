@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "repository-indexer"
+version = "0.1.0"
+description = "Semantic code indexer for security auditing (Voyage + Qdrant)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "qdrant-client>=1.7.0",
+    "requests>=2.31.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.scripts]
+index = "indexer:main"
+
+[tool.setuptools.package-dir]
+"" = "."
+
+[tool.setuptools.packages.find]
+where = ["."]
+
+# Flat layout: indexer.py is the main module
+[tool.setuptools]
+py-modules = ["indexer"]

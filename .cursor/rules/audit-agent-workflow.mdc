@@ -1,0 +1,46 @@
+---
+description: "Audit agent workflow - use index search before reading files"
+globs: ["**/*.sol", "**/*.py", "**/contracts/**"]
+alwaysApply: false
+---
+
+# Audit Agent Workflow
+
+When auditing this repository, **always search the indexed repo before reading files**.
+
+## 1. Start with search
+
+Run these queries first (via `RepoSearchTool` or `search_repo`):
+
+- `search_repo("delegatecall")`
+- `search_repo("external call before state update")`
+- `search_repo("transferFrom")`
+- `search_repo("msg.sender authorization")`
+- `search_repo("reentrancy risk")`
+
+## 2. Use security filters
+
+Narrow results with payload filters:
+
+- `search_repo("external calls", has_external_call=True)`
+- `search_repo("delegatecall usage", uses_delegatecall=True)`
+
+## 3. Trace call paths
+
+For high-risk functions, trace execution flow:
+
+- `trace_call_path("withdraw")`
+- `trace_call_path("deposit")`
+
+## 4. Then inspect
+
+Use returned `file` and `lines` to open only the relevant code.
+
+## Python usage
+
+```python
+from repo_search_tool import RepoSearchTool
+tool = RepoSearchTool()
+tool.search("delegatecall", limit=8)
+tool.trace_call_path("withdraw")
+```
