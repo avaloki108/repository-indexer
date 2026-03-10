@@ -3,10 +3,11 @@ Main repository indexer orchestration
 """
 
 import hashlib
+import json
 import sys
 import uuid
 from pathlib import Path
-from typing import List
+from typing import Any, Dict, List
 
 from qdrant_client.models import PointStruct
 
@@ -115,6 +116,7 @@ class RepoIndexer:
                 "has_external_call": chunk.get("has_external_call", False),
                 "uses_delegatecall": chunk.get("uses_delegatecall", False),
                 "has_low_level_call": chunk.get("has_low_level_call", False),
+                "has_selfdestruct": chunk.get("has_selfdestruct", False),
                 "contract": chunk.get("contract"),
             }
             points.append(
@@ -158,7 +160,75 @@ class RepoIndexer:
         self.qdrant.upsert_points(points)
         print(f"✓ Indexed {len(points)} total points\n")
 
+        self._export_analysis(ast_results, call_graph)
         self._print_summary()
+
+    def _export_analysis(
+        self, ast_results: List[Dict[str, Any]], call_graph: Dict[str, Any]
+    ) -> None:
+        """Export contracts.json and call_graph.json for ityfuzz_bridge."""
+        analysis_dir = self.repo_path / "analysis"
+        analysis_dir.mkdir(parents=True, exist_ok=True)
+
+        # Build contracts.json from Solidity function chunks
+        # Track current contract per file (Solidity function chunks may not include contract)
+        current_contract: Dict[str, str] = {}
+        contracts_map: Dict[str, Dict[str, Any]] = {}
+        for chunk in ast_results:
+            if chunk.get("language") != "solidity":
+                continue
+            file_path = chunk.get("file_path", "")
+            chunk_type = chunk.get("type", "")
+            # Update current contract when we see a contract/class chunk
+            if chunk_type == "class" and "contract" in (chunk.get("content") or "").lower():
+                name = chunk.get("symbol_name")
+                if name:
+                    current_contract[file_path] = name
+            contract = chunk.get("contract") or current_contract.get(file_path)
+            if not contract:
+                continue
+            if chunk_type not in ("function",):
+                continue
+            ast_data = chunk.get("ast_data") or {}
+            func = {
+                "name": chunk.get("symbol_name"),
+                "visibility": ast_data.get("visibility"),
+                "params": ast_data.get("param_types", []),
+                "modifiers": ast_data.get("modifiers", []),
+                "has_external_call": chunk.get("has_external_call", False),
+                "uses_delegatecall": chunk.get("uses_delegatecall", False),
+                "has_low_level_call": chunk.get("has_low_level_call", False),
+                "has_selfdestruct": chunk.get("has_selfdestruct", False),
+            }
+            if contract not in contracts_map:
+                fp = chunk.get("file_path", "")
+                try:
+                    fp_resolved = Path(fp).resolve()
+                    repo_resolved = self.repo_path.resolve()
+                    if str(fp_resolved).startswith(str(repo_resolved)):
+                        fp = str(fp_resolved.relative_to(repo_resolved))
+                except (ValueError, TypeError):
+                    pass
+                contracts_map[contract] = {
+                    "name": contract,
+                    "file": fp.replace("\\", "/"),
+                    "functions": [],
+                }
+            contracts_map[contract]["functions"].append(func)
+
+        contracts_json = {"contracts": list(contracts_map.values())}
+        contracts_path = analysis_dir / "contracts.json"
+        with open(contracts_path, "w", encoding="utf-8") as f:
+            json.dump(contracts_json, f, indent=2)
+        print(f"✓ Exported {contracts_path}")
+
+        # Export call_graph.json
+        edges = call_graph.get("edges", [])
+        call_graph_json = {"edges": edges}
+        call_graph_path = analysis_dir / "call_graph.json"
+        with open(call_graph_path, "w", encoding="utf-8") as f:
+            json.dump(call_graph_json, f, indent=2)
+        print(f"✓ Exported {call_graph_path}")
 
     def search(self, query: str, limit: int = 5):
         """

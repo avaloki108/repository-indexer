@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["contracts"],
+  "properties": {
+    "protocol": {"type": "string"},
+    "contracts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "file", "entrypoints", "risk_functions"],
+        "properties": {
+          "name": {"type": "string"},
+          "file": {"type": "string"},
+          "entrypoints": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {"type": "string"},
+                "params": {"type": "array", "items": {"type": "string"}}
+              }
+            }
+          },
+          "risk_functions": {"type": "array", "items": {"type": "string"}},
+          "dependencies": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

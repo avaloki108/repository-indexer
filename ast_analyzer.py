@@ -17,6 +17,7 @@ EXTERNAL_CALL_PATTERNS = [
 EXTERNAL_CALL_RE = re.compile("|".join(EXTERNAL_CALL_PATTERNS))
 DELEGATECALL_RE = re.compile(r"\.delegatecall\s*\(", re.IGNORECASE)
 LOW_LEVEL_RE = re.compile(r"\.(call|delegatecall|staticcall)\s*\(", re.IGNORECASE)
+SELFDESTRUCT_RE = re.compile(r"\bselfdestruct\s*\(", re.IGNORECASE)
 
 
 class ASTAnalyzer:
@@ -51,6 +52,8 @@ class ASTAnalyzer:
 
             ast_data: Dict[str, Any] = {
                 "parameters": [],
+                "param_types": [],
+                "modifiers": [],
                 "calls": [],
                 "visibility": None,
                 "external_calls": [],
@@ -59,6 +62,7 @@ class ASTAnalyzer:
                 "has_external_call": False,
                 "uses_delegatecall": False,
                 "has_low_level_call": False,
+                "has_selfdestruct": False,
             }
             node_info: Optional[Dict[str, Any]] = None
 
@@ -73,18 +77,22 @@ class ASTAnalyzer:
                 node_info = self._analyze_solidity(content, file_path, start_line)
                 if node_info:
                     ast_data["parameters"] = node_info.get("parameters", [])
+                    ast_data["param_types"] = node_info.get("param_types", [])
+                    ast_data["modifiers"] = node_info.get("modifiers", [])
                     ast_data["calls"] = node_info.get("calls", [])
                     ast_data["visibility"] = node_info.get("visibility")
                     ast_data["external_calls"] = node_info.get("external_calls", [])
                     security["has_external_call"] = bool(node_info.get("external_calls"))
                     security["uses_delegatecall"] = self._delegatecall_re.search(content) is not None
                     security["has_low_level_call"] = self._low_level_re.search(content) is not None
+                    security["has_selfdestruct"] = SELFDESTRUCT_RE.search(content) is not None
 
             enriched["ast_data"] = ast_data
             enriched["external_calls"] = ast_data.get("external_calls", [])
             enriched["has_external_call"] = security["has_external_call"]
             enriched["uses_delegatecall"] = security["uses_delegatecall"]
             enriched["has_low_level_call"] = security["has_low_level_call"]
+            enriched["has_selfdestruct"] = security["has_selfdestruct"]
             if node_info and "symbol_name" in node_info:
                 enriched["symbol_name"] = node_info["symbol_name"]
             if node_info and "contract" in node_info and node_info["contract"]:
@@ -176,15 +184,33 @@ class ASTAnalyzer:
         if vis_match:
             visibility = vis_match.group(1).lower()
 
-        # Simple parameter names from first line or next few (e.g. "uint256 amount")
+        # Parameter types and names from first line or next few (e.g. "uint256 amount")
         param_line = first_line
         for line in lines[1:5]:
             if ")" in line and "(" in param_line:
                 param_line += " " + line
                 break
             param_line += " " + line
-        for m in re.finditer(r"(?:uint\d*|int\d*|address|bool|bytes\d*|string)\s+(\w+)", param_line):
-            parameters.append(m.group(1))
+        param_types: List[str] = []
+        for m in re.finditer(
+            r"(uint\d*|int\d*|address|bool|bytes\d*|string)\s+(\w+)", param_line
+        ):
+            param_types.append(m.group(1))
+            parameters.append(m.group(2))
+
+        # Modifiers applied to function (between ) and { or ;)
+        modifiers: List[str] = []
+        decl = first_line
+        for line in lines[1:10]:
+            decl += " " + line
+            if "{" in decl or ";" in decl:
+                break
+        for m in re.finditer(r"\)\s*((?:\w+\s*)+?)(?:\s*\{|\s*;)", decl):
+            mods_str = m.group(1).strip()
+            for word in re.finditer(r"\b(\w+)\b", mods_str):
+                name = word.group(1).lower()
+                if name not in ("public", "private", "internal", "external", "view", "pure", "payable"):
+                    modifiers.append(word.group(1))
 
         # External calls in body
         external_calls: List[str] = []
@@ -205,6 +231,8 @@ class ASTAnalyzer:
             "symbol_name": symbol_name or "unknown",
             "type": symbol_type,
             "parameters": parameters,
+            "param_types": param_types,
+            "modifiers": modifiers,
             "calls": list(dict.fromkeys(calls)),
             "visibility": visibility,
             "external_calls": list(dict.fromkeys(external_calls)),

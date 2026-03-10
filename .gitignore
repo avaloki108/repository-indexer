@@ -17,6 +17,7 @@ build/
 .env
 .env.local
 .env.*.local
+.cursor/
 
 # Qdrant runtime data
 qdrant_storage/
@@ -35,3 +36,4 @@ htmlcov/
 # Misc
 *.log
 .DS_Store
+AGENTS.md

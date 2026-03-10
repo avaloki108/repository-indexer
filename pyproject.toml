@@ -12,10 +12,13 @@ dependencies = [
     "qdrant-client>=1.7.0",
     "requests>=2.31.0",
     "python-dotenv>=1.0.0",
+    "mcp>=1.16.0",
 ]
 
 [project.scripts]
 index = "indexer:main"
+run_autofuzz = "run_autofuzz:main"
+repo-indexer-mcp = "mcp_server:main"
 
 [tool.setuptools.package-dir]
 "" = "."
@@ -23,6 +26,6 @@ index = "indexer:main"
 [tool.setuptools.packages.find]
 where = ["."]
 
-# Flat layout: indexer.py is the main module
+# Flat layout: indexer.py, mcp_server.py
 [tool.setuptools]
-py-modules = ["indexer"]
+py-modules = ["indexer", "mcp_server"]
